@@ -1,6 +1,22 @@
-﻿/* ── Config ────────────────────────────────────── */
+/* ── Config ────────────────────────────────────── */
 const API_URL  = "http://localhost:3001";
 const TTS_URL  = "http://localhost:8000";
+
+/* ── Voice Roles ──────────────────────────────── */
+const voiceRoles = [
+  { id: "default",         labelZh: "默认",     labelEn: "Default",        icon: "🎙️" },
+  { id: "gentle_female",   labelZh: "温柔女声", labelEn: "Gentle Female",  icon: "🌸" },
+  { id: "calm_male",       labelZh: "沉稳男声", labelEn: "Calm Male",      icon: "🎧" },
+  { id: "lively_female",   labelZh: "活泼女声", labelEn: "Lively Female",  icon: "🎵" },
+  { id: "deep_male",       labelZh: "磁性男声", labelEn: "Deep Male",      icon: "🎤" },
+  { id: "child",           labelZh: "童声",     labelEn: "Child",          icon: "🌟" },
+];
+
+function getRoleLabel(roleId) {
+  const role = voiceRoles.find(r => r.id === roleId);
+  if (!role) return roleId;
+  return lang === "zh" ? role.labelZh : role.labelEn;
+}
 
 /* ── i18n ──────────────────────────────────────── */
 const i18n = {
@@ -17,7 +33,8 @@ const i18n = {
     empty: "开始说话或输入文字，第一条消息会出现在这里。",
     mockTranscript: "这是一段模拟语音转写。",
     pendingVoice: "正在处理语音...",
-    userLabel: "我", assistantLabel: "AI"
+    userLabel: "我", assistantLabel: "AI",
+    roleLabel: "角色音色"
   },
   en: {
     appTitle: "Voice Talk", subtitle: "Mock realtime voice MVP", language: "中文",
@@ -32,7 +49,8 @@ const i18n = {
     empty: "Start speaking or type a message. Your first turn will appear here.",
     mockTranscript: "This is a simulated voice transcript.",
     pendingVoice: "Processing voice...",
-    userLabel: "Me", assistantLabel: "AI"
+    userLabel: "Me", assistantLabel: "AI",
+    roleLabel: "Voice Role"
   }
 };
 
@@ -59,7 +77,9 @@ const el = {
   ttsIcon:     $("#ttsIcon"),
   input:       $("#input"),
   sendBtn:     $("#sendBtn"),
-  controls:    $("#controls")
+  controls:    $("#controls"),
+  roleSelector: $("#roleSelector"),
+  roleLabel:   $(".role-label")
 };
 
 /* ── State ─────────────────────────────────────── */
@@ -70,6 +90,7 @@ let busy = false;
 let ttsEnabled = false;
 let ttsIsSpeaking = false;
 let messages = [];
+let voiceRole = "default";
 
 /* ── API ───────────────────────────────────────── */
 async function apiCreateSession() {
@@ -99,7 +120,7 @@ async function speakWithChatTTS(text) {
     const res = await fetch(`${TTS_URL}/synthesize`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, language: lang })
+      body: JSON.stringify({ text, language: lang, role: voiceRole })
     });
     if (!res.ok) return false;
     const data = await res.json();
@@ -126,30 +147,48 @@ function speakWithWebSpeech(text) {
     utter.lang = lang === "zh" ? "zh-CN" : "en-US";
     utter.rate = 0.9;
 
+    // Try to match voice by role
+    const voices = window.speechSynthesis.getVoices();
+    const roleVoiceHint = voiceRole === "gentle_female" || voiceRole === "lively_female" || voiceRole === "child"
+      ? "female" : voiceRole === "calm_male" || voiceRole === "deep_male" ? "male" : null;
+
+    if (roleVoiceHint && voices.length > 0) {
+      const match = voices.find(v =>
+        v.lang.startsWith(lang === "zh" ? "zh" : "en") &&
+        v.name.toLowerCase().includes(roleVoiceHint)
+      );
+      if (match) utter.voice = match;
+    }
+
     ttsIsSpeaking = true;
     updateStatus();
-
     utter.onend = () => { ttsIsSpeaking = false; updateStatus(); resolve(true); };
     utter.onerror = () => { ttsIsSpeaking = false; updateStatus(); resolve(false); };
-
     window.speechSynthesis.speak(utter);
   });
 }
 
 async function speakReply(text) {
   if (!ttsEnabled) return;
-  // Try ChatTTS4Talk first, fall back to Web Speech API
-  const success = await speakWithChatTTS(text);
-  if (!success) await speakWithWebSpeech(text);
+  stopSpeaking();
+
+  // 1) Try ChatTTS4Talk remote service (with role)
+  const ok = await speakWithChatTTS(text);
+  if (ok) return;
+
+  // 2) Fallback: browser Web Speech API
+  await speakWithWebSpeech(text);
 }
 
 function stopSpeaking() {
-  window.speechSynthesis?.cancel();
+  if (window.speechSynthesis) {
+    window.speechSynthesis.cancel();
+  }
   ttsIsSpeaking = false;
   updateStatus();
 }
 
-/* ── UI Helpers ────────────────────────────────── */
+/* ── UI Updates ───────────────────────────────── */
 function showError(msg) {
   el.errorText.textContent = msg;
   el.errorBand.classList.remove("hidden");
@@ -160,79 +199,114 @@ function hideError() {
 }
 
 function updateStatus() {
-  let label, icon;
   if (ttsIsSpeaking) {
-    label = t("ttsPlaying");
-    icon = "🔊";
-  } else if (muted && callState !== "idle") {
-    label = t("muted");
-    icon = "🔇";
-  } else if (callState === "listening") {
-    label = t("listening");
-    icon = "🎤";
-  } else if (callState === "speaking") {
-    label = t("speaking");
-    icon = "🗣";
-  } else if (sessionId) {
-    label = t("connected");
-    icon = "●";
-  } else {
-    label = t("disconnected");
-    icon = "○";
-  }
-
-  el.statusLabel.textContent = label;
-  el.statusIcon.textContent = icon;
-  el.statusIcon.className = sessionId ? "status-dot active" : "status-dot";
-
-  if (ttsIsSpeaking) {
+    el.statusLabel.textContent = t("ttsPlaying");
+    el.statusIcon.className = "status-dot active";
     el.ttsIndicator.classList.remove("hidden");
-  } else {
-    el.ttsIndicator.classList.add("hidden");
+    return;
   }
+
+  if (muted && callState !== "idle") {
+    el.statusLabel.textContent = t("muted");
+    el.statusIcon.className = "status-dot";
+    el.ttsIndicator.classList.add("hidden");
+    return;
+  }
+
+  if (callState === "listening") {
+    el.statusLabel.textContent = t("listening");
+    el.statusIcon.className = "status-dot active";
+  } else if (callState === "speaking") {
+    el.statusLabel.textContent = t("speaking");
+    el.statusIcon.className = "status-dot active";
+  } else if (sessionId) {
+    el.statusLabel.textContent = t("connected");
+    el.statusIcon.className = "status-dot active";
+  } else {
+    el.statusLabel.textContent = t("disconnected");
+    el.statusIcon.className = "status-dot";
+  }
+
+  el.ttsIndicator.classList.add("hidden");
 }
 
 function updateControls() {
   if (callState === "idle") {
     el.callBtn.textContent = t("startCall");
-    el.callBtn.className = "btn-primary";
-    el.callBtn.disabled = busy;
+    el.callBtn.classList.remove("danger");
     el.muteBtn.classList.add("hidden");
     el.ttsBtn.classList.add("hidden");
   } else {
     el.callBtn.textContent = t("endCall");
-    el.callBtn.className = "btn-primary danger";
-    el.callBtn.disabled = busy;
+    el.callBtn.classList.add("danger");
     el.muteBtn.classList.remove("hidden");
+    el.muteBtn.textContent = muted ? t("mute") : t("unmute");
     el.ttsBtn.classList.remove("hidden");
+    if (ttsEnabled) {
+      el.ttsBtn.classList.add("tts-on");
+      el.ttsIcon.textContent = "🔊";
+    } else {
+      el.ttsBtn.classList.remove("tts-on");
+      el.ttsIcon.textContent = "🔇";
+    }
   }
 
-  el.muteBtn.textContent = muted ? t("unmute") : t("mute");
-
-  if (ttsEnabled) {
-    el.ttsBtn.classList.add("tts-on");
-    el.ttsIcon.textContent = "🔊";
-  } else {
-    el.ttsBtn.classList.remove("tts-on");
-    el.ttsIcon.textContent = "🔇";
-  }
-
-  el.sendBtn.disabled = busy;
+  el.callBtn.disabled = busy;
+  el.sendBtn.disabled = busy || el.input.value.trim() === "";
+  el.input.disabled = busy;
 }
 
 function updateI18n() {
   document.querySelectorAll("[data-i18n]").forEach(el => {
-    el.textContent = t(el.dataset.i18n);
+    const key = el.dataset.i18n;
+    if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
+      el.placeholder = t(key) || key;
+    } else {
+      el.textContent = t(key) || key;
+    }
   });
-  document.querySelectorAll("[data-i18n-placeholder]").forEach(el => {
-    el.placeholder = t(el.dataset.i18nPlaceholder);
-  });
-  el.langLabel.textContent = t("language");
+
+  // Update language toggle label
+  el.langLabel.textContent = lang === "zh" ? "EN" : "中文";
+
+  // Update role chips
+  updateRoleChips();
 }
 
+function updateRoleChips() {
+  const chips = el.roleSelector.querySelectorAll(".role-chip");
+  chips.forEach(chip => {
+    const roleId = chip.dataset.role;
+    const role = voiceRoles.find(r => r.id === roleId);
+    if (role) {
+      const labelSpan = chip.querySelector("span:last-child");
+      if (labelSpan) {
+        labelSpan.textContent = lang === "zh" ? role.labelZh : role.labelEn;
+      }
+    }
+  });
+
+  // Update role label
+  if (el.roleLabel) {
+    el.roleLabel.textContent = lang === "zh" ? "角色音色" : "Voice Role";
+  }
+}
+
+function updateRoleSelector() {
+  const chips = el.roleSelector.querySelectorAll(".role-chip");
+  chips.forEach(chip => {
+    if (chip.dataset.role === voiceRole) {
+      chip.classList.add("active");
+    } else {
+      chip.classList.remove("active");
+    }
+  });
+}
+
+/* ── Messages ─────────────────────────────────── */
 function makeMsg(role, content, mode, status) {
   return {
-    id: `local_${Date.now().toString(36)}_${Math.random().toString(36).slice(2,8)}`,
+    id: "msg_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7),
     role, content, mode, status,
     createdAt: new Date().toISOString()
   };
@@ -369,6 +443,9 @@ async function handleSendText() {
     messages = messages.filter(m => m.id !== pending.id);
     messages.push(response.message, response.reply);
     renderMessages();
+
+    // Speak the AI reply
+    speakReply(response.reply.content);
   } catch {
     messages = messages.map(m => m.id === pending.id ? { ...m, status: "error" } : m);
     renderMessages();
@@ -421,7 +498,16 @@ el.langToggle.addEventListener("click", () => {
   renderMessages();
 });
 
+// Role selector click handler
+el.roleSelector.addEventListener("click", (e) => {
+  const chip = e.target.closest(".role-chip");
+  if (!chip) return;
+  voiceRole = chip.dataset.role;
+  updateRoleSelector();
+});
+
 /* ── Init ──────────────────────────────────────── */
 updateStatus();
 updateControls();
 updateI18n();
+updateRoleSelector();

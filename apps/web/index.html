@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
@@ -19,6 +19,37 @@
         <span id="langLabel" class="lang-text">EN</span>
       </button>
     </header>
+
+    <!-- Role Selector -->
+    <div class="role-bar">
+      <span class="role-label" data-i18n="roleLabel">角色音色</span>
+      <div id="roleSelector" class="role-selector">
+        <button class="role-chip active" data-role="default">
+          <span class="role-icon">🎙️</span>
+          <span>默认</span>
+        </button>
+        <button class="role-chip" data-role="gentle_female">
+          <span class="role-icon">🌸</span>
+          <span>温柔女声</span>
+        </button>
+        <button class="role-chip" data-role="calm_male">
+          <span class="role-icon">🎧</span>
+          <span>沉稳男声</span>
+        </button>
+        <button class="role-chip" data-role="lively_female">
+          <span class="role-icon">🎵</span>
+          <span>活泼女声</span>
+        </button>
+        <button class="role-chip" data-role="deep_male">
+          <span class="role-icon">🎤</span>
+          <span>磁性男声</span>
+        </button>
+        <button class="role-chip" data-role="child">
+          <span class="role-icon">🌟</span>
+          <span>童声</span>
+        </button>
+      </div>
+    </div>
 
     <!-- Error -->
     <div id="errorBand" class="error-band hidden">

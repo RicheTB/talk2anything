@@ -1,4 +1,4 @@
-﻿# AGENTS.md — Voice Talk MVP
+# AGENTS.md — Voice Talk MVP
 
 ## Project
 

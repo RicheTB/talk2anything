@@ -1,4 +1,4 @@
-﻿import cors from "cors";
+import cors from "cors";
 import express from "express";
 import type { SendMessageRequest } from "@voice-talk/shared";
 import { createConversationProvider } from "./providers/index.js";

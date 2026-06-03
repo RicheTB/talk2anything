@@ -22,7 +22,14 @@ const messages = {
     mockTranscript: "这是一段模拟语音转写。",
     pendingVoice: "正在处理语音...",
     userLabel: "我",
-    assistantLabel: "AI"
+    assistantLabel: "AI",
+    roleLabel: "角色音色",
+    roleDefault: "默认",
+    roleGentleFemale: "温柔女声",
+    roleCalmMale: "沉稳男声",
+    roleLivelyFemale: "活泼女声",
+    roleDeepMale: "磁性男声",
+    roleChild: "童声"
   },
   en: {
     appTitle: "Voice Talk",
@@ -45,7 +52,14 @@ const messages = {
     mockTranscript: "This is a simulated voice transcript.",
     pendingVoice: "Processing voice...",
     userLabel: "Me",
-    assistantLabel: "AI"
+    assistantLabel: "AI",
+    roleLabel: "Voice Role",
+    roleDefault: "Default",
+    roleGentleFemale: "Gentle Female",
+    roleCalmMale: "Calm Male",
+    roleLivelyFemale: "Lively Female",
+    roleDeepMale: "Deep Male",
+    roleChild: "Child"
   }
 } as const;
 

@@ -1,4 +1,4 @@
-﻿import { Ionicons } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import { Audio } from "expo-av";
 import { StatusBar } from "expo-status-bar";
 import { useMemo, useRef, useState } from "react";
@@ -9,6 +9,7 @@ import {
   Platform,
   Pressable,
   SafeAreaView,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -18,9 +19,24 @@ import {
 import type { ConversationMessage } from "@voice-talk/shared";
 import { createSession, endSession, sendMessage } from "./api";
 import { t, type Language } from "./i18n";
-import { useTts } from "./useTts";
+import { useTts, type VoiceRole } from "./useTts";
 
 type CallState = "idle" | "listening" | "speaking";
+
+interface RoleOption {
+  id: VoiceRole;
+  icon: string;
+  labelKey: keyof ReturnType<typeof t> extends string ? never : never;
+}
+
+const voiceRoles: { id: VoiceRole; icon: string; labelKeyZh: string; labelKeyEn: string }[] = [
+  { id: "default",         icon: "🎙️", labelKeyZh: "roleDefault",       labelKeyEn: "roleDefault" },
+  { id: "gentle_female",   icon: "🌸", labelKeyZh: "roleGentleFemale",  labelKeyEn: "roleGentleFemale" },
+  { id: "calm_male",       icon: "🎧", labelKeyZh: "roleCalmMale",      labelKeyEn: "roleCalmMale" },
+  { id: "lively_female",   icon: "🎵", labelKeyZh: "roleLivelyFemale",  labelKeyEn: "roleLivelyFemale" },
+  { id: "deep_male",       icon: "🎤", labelKeyZh: "roleDeepMale",      labelKeyEn: "roleDeepMale" },
+  { id: "child",           icon: "🌟", labelKeyZh: "roleChild",         labelKeyEn: "roleChild" },
+];
 
 export default function App() {
   const [language, setLanguage] = useState<Language>("zh");
@@ -129,6 +145,8 @@ export default function App() {
         response.message,
         response.reply
       ]);
+      // Speak the AI reply via TTS
+      tts.speakReply(response.reply);
     } catch {
       setMessages((current) =>
         current.map((message) => (message.id === pending.id ? { ...message, status: "error" } : message))
@@ -144,6 +162,12 @@ export default function App() {
     setLanguage((current) => (current === "zh" ? "en" : "zh"));
   }
 
+  function getRoleLabel(role: typeof voiceRoles[number]): string {
+    return language === "zh"
+      ? t(language, role.labelKeyZh as keyof Parameters<typeof t>[1])
+      : t(language, role.labelKeyEn as keyof Parameters<typeof t>[1]);
+  }
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar style="dark" />
@@ -157,33 +181,54 @@ export default function App() {
             <Text style={styles.subtitle}>{t(language, "subtitle")}</Text>
           </View>
           <Pressable accessibilityRole="button" onPress={toggleLanguage} style={styles.languageButton}>
-            <Ionicons name="language-outline" size={18} color="#17201d" />
-            <Text style={styles.languageText}>{t(language, "language")}</Text>
+            <Text style={styles.languageText}>🌐 {t(language, "language")}</Text>
           </Pressable>
         </View>
 
-        {error && (
+        {/* Role Selector */}
+        <View style={styles.roleBar}>
+          <Text style={styles.roleLabel}>{t(language, "roleLabel")}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.roleScroll}>
+            {voiceRoles.map((role) => (
+              <Pressable
+                key={role.id}
+                accessibilityRole="button"
+                onPress={() => tts.setVoiceRole(role.id)}
+                style={[
+                  styles.roleChip,
+                  tts.voiceRole === role.id && styles.roleChipActive
+                ]}
+              >
+                <Text style={styles.roleIcon}>{role.icon}</Text>
+                <Text style={[
+                  styles.roleChipText,
+                  tts.voiceRole === role.id && styles.roleChipTextActive
+                ]}>
+                  {getRoleLabel(role)}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </View>
+
+        {error ? (
           <View style={styles.errorBand}>
-            <Ionicons name="warning-outline" size={16} color="#9b2c2c" />
-            <Text style={styles.errorText}>{error}</Text>
+            <Ionicons name="alert-circle-outline" size={20} color="#9b2c2c" />
+            <Text numberOfLines={2} style={styles.errorText}>{error}</Text>
           </View>
-        )}
+        ) : null}
 
         <View style={styles.statusBand}>
           <View style={styles.pulse}>
-            {busy ? (
-              <ActivityIndicator size="small" color="#0f8f7a" />
-            ) : (
-              <Ionicons
-                name={sessionId ? "radio-outline" : "ellipse-outline"}
-                size={20}
-                color={sessionId ? "#0f8f7a" : "#69736f"}
-              />
-            )}
+            <Ionicons
+              name={(callState !== "idle" || sessionId) ? "radio" : "radio-outline"}
+              size={22}
+              color={callState !== "idle" || sessionId ? "#0f8f7a" : "#69736f"}
+            />
           </View>
           <Text style={styles.statusText}>{statusLabel}</Text>
-          {tts.isSpeaking && (
-            <Ionicons name="volume-high-outline" size={20} color="#0f8f7a" />
+          {tts.isEnabled && (
+            <Ionicons name="volume-high-outline" size={22} color="#0f8f7a" />
           )}
         </View>
 
@@ -192,40 +237,35 @@ export default function App() {
           data={messages}
           keyExtractor={(item) => item.id}
           style={styles.messageList}
-          contentContainerStyle={messages.length === 0 && styles.emptyList}
-          onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+          contentContainerStyle={messages.length === 0 ? styles.emptyList : undefined}
           ListEmptyComponent={
             <Text style={styles.emptyText}>{t(language, "empty")}</Text>
           }
-          renderItem={({ item }) => {
-            const isUser = item.role === "user";
+          onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
+          renderItem={({ item: message }) => {
+            const isUser = message.role === "user";
             return (
               <View style={[styles.messageRow, isUser ? styles.messageRowUser : styles.messageRowAi]}>
                 <Text style={styles.messageLabel}>
                   {isUser ? t(language, "userLabel") : t(language, "assistantLabel")}
                 </Text>
-                <View style={[styles.bubble, isUser ? styles.userBubble : styles.aiBubble]}>
-                  <Text style={styles.messageText}>{item.content}</Text>
+                <View style={[
+                  styles.bubble,
+                  isUser ? styles.userBubble : styles.aiBubble,
+                  message.status === "pending" && { opacity: 0.6 }
+                ]}>
+                  <Text style={styles.messageText}>{message.content}</Text>
                   <View style={styles.metaRow}>
                     <Ionicons
-                      name={item.mode === "voice" ? "mic-outline" : "chatbubble-outline"}
+                      name={message.mode === "voice" ? "mic-outline" : "chatbubble-outline"}
                       size={12}
                       color="#69736f"
                     />
                     <Text style={styles.metaText}>
-                      {item.status === "pending"
+                      {message.status === "pending"
                         ? "..."
-                        : new Date(item.createdAt).toLocaleTimeString([], {
-                            hour: "2-digit",
-                            minute: "2-digit"
-                          })}
+                        : new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                     </Text>
-                    {item.audioBase64 && item.role === "assistant" && (
-                      <>
-                        <Text style={styles.metaText}>·</Text>
-                        <Ionicons name="volume-high-outline" size={12} color="#0f8f7a" />
-                      </>
-                    )}
                   </View>
                 </View>
               </View>
@@ -234,43 +274,55 @@ export default function App() {
         />
 
         <View style={styles.controls}>
-          {callState === "idle" ? (
-            <Pressable
-              accessibilityRole="button"
-              onPress={handleStartCall}
-              disabled={busy}
-              style={[styles.primaryControl, busy && styles.disabled]}
-            >
-              <Ionicons name="call-outline" size={20} color="#ffffff" />
-              <Text style={styles.primaryControlText}>{t(language, "startCall")}</Text>
-            </Pressable>
-          ) : (
+          <Pressable
+            accessibilityRole="button"
+            onPress={callState === "idle" ? handleStartCall : handleEndCall}
+            disabled={busy}
+            style={[
+              styles.primaryControl,
+              callState !== "idle" && styles.endControl,
+              busy && styles.disabled
+            ]}
+          >
+            {busy ? (
+              <ActivityIndicator size="small" color="#ffffff" />
+            ) : (
+              <Ionicons
+                name={callState === "idle" ? "call-outline" : "call"}
+                size={22}
+                color="#ffffff"
+              />
+            )}
+            <Text style={styles.primaryControlText}>
+              {callState === "idle" ? t(language, "startCall") : t(language, "endCall")}
+            </Text>
+          </Pressable>
+
+          {callState !== "idle" && (
             <>
-              <Pressable
-                accessibilityRole="button"
-                onPress={handleEndCall}
-                disabled={busy}
-                style={[styles.primaryControl, styles.endControl, busy && styles.disabled]}
-              >
-                <Ionicons name="call-outline" size={20} color="#ffffff" />
-                <Text style={styles.primaryControlText}>{t(language, "endCall")}</Text>
-              </Pressable>
               <Pressable
                 accessibilityRole="button"
                 onPress={() => setMuted((prev) => !prev)}
                 style={styles.iconControl}
               >
-                <Ionicons name={muted ? "mic-off-outline" : "mic-outline"} size={20} color="#17201d" />
-                <Text style={styles.iconControlText}>{muted ? t(language, "unmute") : t(language, "mute")}</Text>
+                <Ionicons
+                  name={muted ? "mic-off-outline" : "mic-outline"}
+                  size={22}
+                  color="#17201d"
+                />
+                <Text style={styles.iconControlText}>
+                  {muted ? t(language, "mute") : t(language, "unmute")}
+                </Text>
               </Pressable>
+
               <Pressable
                 accessibilityRole="button"
                 onPress={tts.toggle}
                 style={[styles.iconControl, tts.isEnabled && styles.ttsActive]}
               >
                 <Ionicons
-                  name={tts.isEnabled ? "volume-high-outline" : "volume-mute-outline"}
-                  size={20}
+                  name={tts.isEnabled ? "volume-high" : "volume-mute"}
+                  size={22}
                   color={tts.isEnabled ? "#0f8f7a" : "#17201d"}
                 />
                 <Text style={[styles.iconControlText, tts.isEnabled && styles.ttsActiveText]}>TTS</Text>
@@ -286,9 +338,11 @@ export default function App() {
             placeholderTextColor="#a5b0ac"
             value={input}
             onChangeText={setInput}
-            onSubmitEditing={handleSendText}
             multiline
             editable={!busy}
+            returnKeyType="send"
+            blurOnSubmit
+            onSubmitEditing={handleSendText}
           />
           <Pressable
             accessibilityRole="button"
@@ -369,6 +423,46 @@ const styles = StyleSheet.create({
     color: "#17201d",
     fontSize: 14,
     fontWeight: "700"
+  },
+  roleBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10
+  },
+  roleLabel: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#69736f"
+  },
+  roleScroll: {
+    gap: 6,
+    flexDirection: "row"
+  },
+  roleChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#cfd8d3",
+    backgroundColor: "#ffffff"
+  },
+  roleChipActive: {
+    borderColor: "#0f8f7a",
+    backgroundColor: "#e6f3ef"
+  },
+  roleIcon: {
+    fontSize: 14
+  },
+  roleChipText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#17201d"
+  },
+  roleChipTextActive: {
+    color: "#0f8f7a"
   },
   statusBand: {
     minHeight: 54,

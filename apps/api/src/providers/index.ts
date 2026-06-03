@@ -1,4 +1,4 @@
-﻿import { MockConversationProvider } from "./mock-provider.js";
+import { MockConversationProvider } from "./mock-provider.js";
 import type { ConversationProvider } from "./types.js";
 
 export function createConversationProvider(): ConversationProvider {

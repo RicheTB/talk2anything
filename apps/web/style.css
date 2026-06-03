@@ -1,4 +1,4 @@
-﻿/* ── Reset & Base ──────────────────────────────── */
+/* ── Reset & Base ──────────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
 :root {
@@ -317,4 +317,66 @@ html, body {
   #app { padding: 8px 12px; gap: 8px; }
   .title { font-size: 24px; }
   .btn-icon { width: 80px; }
+}
+
+/* ── Role Selector ───────────────────────────── */
+.role-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.role-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.role-selector {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.role-chip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  border: 1px solid #cfd8d3;
+  border-radius: 20px;
+  background: #fff;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.role-chip:hover {
+  background: #f0f4f2;
+}
+
+.role-chip.active {
+  background: var(--status-bg);
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.role-icon {
+  font-size: 14px;
+}
+
+@media (max-width: 480px) {
+  .role-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .role-chip {
+    padding: 5px 8px;
+    font-size: 11px;
+  }
 }

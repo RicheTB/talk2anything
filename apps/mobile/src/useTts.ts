@@ -1,9 +1,10 @@
-﻿import { Audio } from "expo-av";
+import { Audio } from "expo-av";
 import * as Speech from "expo-speech";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ConversationMessage } from "@voice-talk/shared";
 
 export type TtsLanguage = "zh" | "en";
+export type VoiceRole = "default" | "gentle_female" | "calm_male" | "lively_female" | "deep_male" | "child";
 
 const TTS_URL = process.env.EXPO_PUBLIC_TTS_URL ?? "http://localhost:8000";
 
@@ -12,12 +13,12 @@ const langMap: Record<TtsLanguage, string> = {
   en: "en-US"
 };
 
-async function fetchTtsAudio(text: string, language: TtsLanguage): Promise<string | null> {
+async function fetchTtsAudio(text: string, language: TtsLanguage, role: VoiceRole): Promise<string | null> {
   try {
     const response = await fetch(`${TTS_URL}/synthesize`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, language })
+      body: JSON.stringify({ text, language, role })
     });
     if (!response.ok) return null;
     const data = await response.json();
@@ -33,12 +34,18 @@ async function fetchTtsAudio(text: string, language: TtsLanguage): Promise<strin
 export function useTts(language: TtsLanguage) {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isEnabled, setIsEnabled] = useState(false);
+  const [voiceRole, setVoiceRole] = useState<VoiceRole>("default");
   const enabledRef = useRef(isEnabled);
+  const voiceRoleRef = useRef(voiceRole);
   const soundRef = useRef<Audio.Sound | null>(null);
 
   useEffect(() => {
     enabledRef.current = isEnabled;
   }, [isEnabled]);
+
+  useEffect(() => {
+    voiceRoleRef.current = voiceRole;
+  }, [voiceRole]);
 
   useEffect(() => {
     Audio.setAudioModeAsync({
@@ -54,8 +61,8 @@ export function useTts(language: TtsLanguage) {
       if (!enabledRef.current || message.role !== "assistant") return;
       await stop();
 
-      // 1) Try ChatTTS4Talk remote service
-      const audioBase64 = await fetchTtsAudio(message.content, language);
+      // 1) Try ChatTTS4Talk remote service (with role)
+      const audioBase64 = await fetchTtsAudio(message.content, language, voiceRoleRef.current);
       if (audioBase64) {
         try {
           const base64Uri = `data:audio/wav;base64,${audioBase64}`;
@@ -118,5 +125,5 @@ export function useTts(language: TtsLanguage) {
     });
   }, []);
 
-  return { isSpeaking, isEnabled, speakReply, stop, toggle };
+  return { isSpeaking, isEnabled, voiceRole, setVoiceRole, speakReply, stop, toggle };
 }
