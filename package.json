@@ -1,18 +1,19 @@
-{
-  "name": "voice-talk-mvp",
-  "version": "0.1.0",
-  "private": true,
-  "workspaces": [
-    "apps/*",
-    "packages/*"
-  ],
-  "scripts": {
-    "api": "npm run dev -w apps/api",
-    "mobile": "npm run start -w apps/mobile",
-    "test": "npm run test -w apps/api",
-    "typecheck": "npm run typecheck -w apps/api && npm run typecheck -w apps/mobile"
-  },
-  "devDependencies": {
-    "typescript": "^5.6.3"
-  }
+﻿{
+    "name":  "voice-talk-mvp",
+    "version":  "0.1.0",
+    "private":  true,
+    "workspaces":  [
+                       "apps/*",
+                       "packages/*"
+                   ],
+    "scripts":  {
+                    "api":  "npm run dev -w apps/api",
+                    "mobile":  "npm run start -w apps/mobile",
+                    "test":  "npm run test -w apps/api",
+                    "typecheck":  "npm run typecheck -w apps/api \u0026\u0026 npm run typecheck -w apps/mobile",
+                    "web":  "npm run start -w apps/web"
+                },
+    "devDependencies":  {
+                            "typescript":  "^5.6.3"
+                        }
 }

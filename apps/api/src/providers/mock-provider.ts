@@ -1,4 +1,4 @@
-import type { ConversationMessage, MessageMode, SendMessageResponse } from "@voice-talk/shared";
+﻿import type { ConversationMessage, MessageMode, SendMessageResponse } from "@voice-talk/shared";
 import { ProviderError, type ConversationProvider, type VoiceSession } from "./types.js";
 
 const voiceReplies = [

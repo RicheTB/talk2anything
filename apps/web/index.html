@@ -1,0 +1,68 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Voice Talk MVP</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Header -->
+    <header class="header">
+      <div>
+        <h1 class="title" data-i18n="appTitle">语音对话</h1>
+        <p class="subtitle" data-i18n="subtitle">Mock 实时语音 MVP</p>
+      </div>
+      <button id="langToggle" class="lang-btn">
+        <span class="lang-icon">🌐</span>
+        <span id="langLabel" class="lang-text">EN</span>
+      </button>
+    </header>
+
+    <!-- Error -->
+    <div id="errorBand" class="error-band hidden">
+      <span class="error-icon">⚠</span>
+      <span id="errorText" class="error-text"></span>
+    </div>
+
+    <!-- Status -->
+    <div class="status-band">
+      <span id="statusIcon" class="status-dot">○</span>
+      <span id="statusLabel" class="status-text" data-i18n="disconnected">尚未开始</span>
+      <span id="ttsIndicator" class="tts-indicator hidden">🔊</span>
+    </div>
+
+    <!-- Message List -->
+    <div id="messageList" class="message-list">
+      <div id="emptyHint" class="empty-hint" data-i18n="empty">
+        开始说话或输入文字，第一条消息会出现在这里。
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div id="controls" class="controls">
+      <button id="callBtn" class="btn-primary" data-i18n="startCall">开始通话</button>
+      <button id="muteBtn" class="btn-icon hidden" data-i18n="mute">静音</button>
+      <button id="ttsBtn" class="btn-icon hidden">
+        <span id="ttsIcon">🔇</span>
+        <span>TTS</span>
+      </button>
+    </div>
+
+    <!-- Composer -->
+    <div class="composer">
+      <textarea
+        id="input"
+        class="input"
+        placeholder="输入消息..."
+        data-i18n-placeholder="inputPlaceholder"
+        rows="1"
+      ></textarea>
+      <button id="sendBtn" class="btn-send" data-i18n="send" disabled>发送</button>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

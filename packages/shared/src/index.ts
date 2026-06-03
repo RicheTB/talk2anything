@@ -1,4 +1,4 @@
-export type MessageRole = "user" | "assistant" | "system";
+﻿export type MessageRole = "user" | "assistant" | "system";
 export type MessageMode = "text" | "voice";
 export type MessageStatus = "pending" | "complete" | "error";
 

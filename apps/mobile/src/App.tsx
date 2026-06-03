@@ -1,4 +1,4 @@
-import { Ionicons } from "@expo/vector-icons";
+﻿import { Ionicons } from "@expo/vector-icons";
 import { Audio } from "expo-av";
 import { StatusBar } from "expo-status-bar";
 import { useMemo, useRef, useState } from "react";
@@ -18,6 +18,7 @@ import {
 import type { ConversationMessage } from "@voice-talk/shared";
 import { createSession, endSession, sendMessage } from "./api";
 import { t, type Language } from "./i18n";
+import { useTts } from "./useTts";
 
 type CallState = "idle" | "listening" | "speaking";
 
@@ -32,14 +33,16 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const listRef = useRef<FlatList<ConversationMessage>>(null);
   const { width } = useWindowDimensions();
+  const tts = useTts(language);
 
   const isWide = width >= 720;
   const statusLabel = useMemo(() => {
+    if (tts.isSpeaking) return "TTS playing";
     if (muted && callState !== "idle") return t(language, "muted");
     if (callState === "listening") return t(language, "listening");
     if (callState === "speaking") return t(language, "speaking");
     return sessionId ? t(language, "connected") : t(language, "disconnected");
-  }, [callState, language, muted, sessionId]);
+  }, [callState, language, muted, sessionId, tts.isSpeaking]);
 
   async function ensureSession(): Promise<string> {
     if (sessionId) return sessionId;
@@ -74,6 +77,8 @@ export default function App() {
             response.message,
             response.reply
           ]);
+          // Speak the AI reply via TTS
+          tts.speakReply(response.reply);
           setCallState("listening");
         } catch {
           setError(t(language, "apiError"));
@@ -91,6 +96,7 @@ export default function App() {
   async function handleEndCall() {
     setBusy(true);
     setError(null);
+    tts.stop();
     try {
       if (sessionId) {
         await endSession(sessionId);
@@ -134,6 +140,7 @@ export default function App() {
   }
 
   function toggleLanguage() {
+    tts.stop();
     setLanguage((current) => (current === "zh" ? "en" : "zh"));
   }
 
@@ -155,89 +162,138 @@ export default function App() {
           </Pressable>
         </View>
 
-        <View style={styles.statusBand}>
-          <View style={styles.pulse}>
-            <Ionicons
-              name={callState === "idle" ? "radio-button-off-outline" : "radio-button-on-outline"}
-              size={22}
-              color={callState === "idle" ? "#69736f" : "#0f8f7a"}
-            />
-          </View>
-          <Text style={styles.statusText}>{statusLabel}</Text>
-          {busy ? <ActivityIndicator color="#0f8f7a" /> : null}
-        </View>
-
-        {error ? (
+        {error && (
           <View style={styles.errorBand}>
-            <Ionicons name="alert-circle-outline" size={18} color="#9b2c2c" />
+            <Ionicons name="warning-outline" size={16} color="#9b2c2c" />
             <Text style={styles.errorText}>{error}</Text>
           </View>
-        ) : null}
+        )}
+
+        <View style={styles.statusBand}>
+          <View style={styles.pulse}>
+            {busy ? (
+              <ActivityIndicator size="small" color="#0f8f7a" />
+            ) : (
+              <Ionicons
+                name={sessionId ? "radio-outline" : "ellipse-outline"}
+                size={20}
+                color={sessionId ? "#0f8f7a" : "#69736f"}
+              />
+            )}
+          </View>
+          <Text style={styles.statusText}>{statusLabel}</Text>
+          {tts.isSpeaking && (
+            <Ionicons name="volume-high-outline" size={20} color="#0f8f7a" />
+          )}
+        </View>
 
         <FlatList
           ref={listRef}
           data={messages}
           keyExtractor={(item) => item.id}
+          style={styles.messageList}
+          contentContainerStyle={messages.length === 0 && styles.emptyList}
           onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
-          contentContainerStyle={messages.length === 0 ? styles.emptyList : styles.messageList}
-          renderItem={({ item }) => (
-            <View style={[styles.messageRow, item.role === "user" ? styles.messageRowUser : styles.messageRowAi]}>
-              <Text style={styles.messageLabel}>
-                {item.role === "user" ? t(language, "userLabel") : t(language, "assistantLabel")}
-              </Text>
-              <View style={[styles.bubble, item.role === "user" ? styles.userBubble : styles.aiBubble]}>
-                <Text style={styles.messageText}>{item.content}</Text>
-                <View style={styles.metaRow}>
-                  <Ionicons
-                    name={item.mode === "voice" ? "mic-outline" : "chatbubble-outline"}
-                    size={13}
-                    color="#69736f"
-                  />
-                  <Text style={styles.metaText}>{item.status}</Text>
+          ListEmptyComponent={
+            <Text style={styles.emptyText}>{t(language, "empty")}</Text>
+          }
+          renderItem={({ item }) => {
+            const isUser = item.role === "user";
+            return (
+              <View style={[styles.messageRow, isUser ? styles.messageRowUser : styles.messageRowAi]}>
+                <Text style={styles.messageLabel}>
+                  {isUser ? t(language, "userLabel") : t(language, "assistantLabel")}
+                </Text>
+                <View style={[styles.bubble, isUser ? styles.userBubble : styles.aiBubble]}>
+                  <Text style={styles.messageText}>{item.content}</Text>
+                  <View style={styles.metaRow}>
+                    <Ionicons
+                      name={item.mode === "voice" ? "mic-outline" : "chatbubble-outline"}
+                      size={12}
+                      color="#69736f"
+                    />
+                    <Text style={styles.metaText}>
+                      {item.status === "pending"
+                        ? "..."
+                        : new Date(item.createdAt).toLocaleTimeString([], {
+                            hour: "2-digit",
+                            minute: "2-digit"
+                          })}
+                    </Text>
+                    {item.audioBase64 && item.role === "assistant" && (
+                      <>
+                        <Text style={styles.metaText}>·</Text>
+                        <Ionicons name="volume-high-outline" size={12} color="#0f8f7a" />
+                      </>
+                    )}
+                  </View>
                 </View>
               </View>
-            </View>
-          )}
-          ListEmptyComponent={<Text style={styles.emptyText}>{t(language, "empty")}</Text>}
+            );
+          }}
         />
 
         <View style={styles.controls}>
-          <Pressable
-            accessibilityRole="button"
-            disabled={busy}
-            onPress={callState === "idle" ? handleStartCall : handleEndCall}
-            style={[styles.primaryControl, callState !== "idle" && styles.endControl, busy && styles.disabled]}
-          >
-            <Ionicons name={callState === "idle" ? "call-outline" : "stop-circle-outline"} size={22} color="#ffffff" />
-            <Text style={styles.primaryControlText}>
-              {callState === "idle" ? t(language, "startCall") : t(language, "endCall")}
-            </Text>
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            disabled={callState === "idle"}
-            onPress={() => setMuted((current) => !current)}
-            style={[styles.iconControl, callState === "idle" && styles.disabled]}
-          >
-            <Ionicons name={muted ? "mic-off-outline" : "mic-outline"} size={22} color="#17201d" />
-            <Text style={styles.iconControlText}>{muted ? t(language, "unmute") : t(language, "mute")}</Text>
-          </Pressable>
+          {callState === "idle" ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={handleStartCall}
+              disabled={busy}
+              style={[styles.primaryControl, busy && styles.disabled]}
+            >
+              <Ionicons name="call-outline" size={20} color="#ffffff" />
+              <Text style={styles.primaryControlText}>{t(language, "startCall")}</Text>
+            </Pressable>
+          ) : (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                onPress={handleEndCall}
+                disabled={busy}
+                style={[styles.primaryControl, styles.endControl, busy && styles.disabled]}
+              >
+                <Ionicons name="call-outline" size={20} color="#ffffff" />
+                <Text style={styles.primaryControlText}>{t(language, "endCall")}</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setMuted((prev) => !prev)}
+                style={styles.iconControl}
+              >
+                <Ionicons name={muted ? "mic-off-outline" : "mic-outline"} size={20} color="#17201d" />
+                <Text style={styles.iconControlText}>{muted ? t(language, "unmute") : t(language, "mute")}</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={tts.toggle}
+                style={[styles.iconControl, tts.isEnabled && styles.ttsActive]}
+              >
+                <Ionicons
+                  name={tts.isEnabled ? "volume-high-outline" : "volume-mute-outline"}
+                  size={20}
+                  color={tts.isEnabled ? "#0f8f7a" : "#17201d"}
+                />
+                <Text style={[styles.iconControlText, tts.isEnabled && styles.ttsActiveText]}>TTS</Text>
+              </Pressable>
+            </>
+          )}
         </View>
 
         <View style={styles.composer}>
           <TextInput
+            style={styles.input}
+            placeholder={t(language, "inputPlaceholder")}
+            placeholderTextColor="#a5b0ac"
             value={input}
             onChangeText={setInput}
-            placeholder={t(language, "inputPlaceholder")}
-            placeholderTextColor="#8c9692"
-            style={styles.input}
+            onSubmitEditing={handleSendText}
             multiline
+            editable={!busy}
           />
           <Pressable
             accessibilityRole="button"
-            disabled={!input.trim() || busy}
             onPress={handleSendText}
+            disabled={!input.trim() || busy}
             style={[styles.sendButton, (!input.trim() || busy) && styles.disabled]}
           >
             <Ionicons name="send-outline" size={19} color="#ffffff" />
@@ -450,6 +506,13 @@ const styles = StyleSheet.create({
     color: "#17201d",
     fontSize: 12,
     fontWeight: "700"
+  },
+  ttsActive: {
+    borderColor: "#0f8f7a",
+    backgroundColor: "#e6f3ef"
+  },
+  ttsActiveText: {
+    color: "#0f8f7a"
   },
   composer: {
     flexDirection: "row",
